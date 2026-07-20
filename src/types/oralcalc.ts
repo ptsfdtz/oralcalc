@@ -37,6 +37,8 @@ export type OperatorState = Record<OperatorKey, boolean>;
 
 export type OperandCount = 2 | 3 | 'mixed';
 
+export type PracticePresetKey = 'within-10' | 'within-20' | 'within-100' | 'fill-within-20' | 'custom';
+
 export interface GeneratorConfig {
   count: number;
   min: number;
@@ -56,6 +58,18 @@ export interface Problem {
   blankOperandIndex: number | null;
 }
 
+export interface Worksheet {
+  id: string;
+  questions: Problem[];
+}
+
+export interface PracticePreset {
+  key: Exclude<PracticePresetKey, 'custom'>;
+  label: string;
+  description: string;
+  config: GeneratorConfig;
+}
+
 export interface ProblemSeed {
   operands: number[];
   operators: OperatorKey[];
@@ -70,6 +84,21 @@ export interface DocumentOptions {
   rangeText: string;
   operatorText: string;
   generatedAt: string;
+}
+
+export interface WorksheetPdfOptions extends DocumentOptions {
+  worksheetNumber: number;
+  worksheetTotal: number;
+}
+
+export interface PdfFilePayload {
+  fileName: string;
+  bytes: number[];
+}
+
+export interface SavedPdfBatch {
+  directory: string;
+  fileNames: string[];
 }
 
 export interface WorksheetTypography {

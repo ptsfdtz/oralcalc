@@ -2,15 +2,16 @@ import type {
   ColorScheme,
   ColorTheme,
   ColorThemeOption,
-  DocumentOptions,
   GenerateProblemsResult,
   GeneratorConfig,
   OperandCount,
   OperatorKey,
   OperatorOption,
   OperatorState,
+  PracticePreset,
   Problem,
   ProblemSeed,
+  Worksheet,
   WorksheetTypography,
 } from '@/types';
 
@@ -67,6 +68,53 @@ export const INITIAL_CONFIG: GeneratorConfig = {
     div: false,
   },
 };
+
+function createPresetConfig(overrides: Partial<GeneratorConfig>): GeneratorConfig {
+  return {
+    ...INITIAL_CONFIG,
+    ...overrides,
+    operators: {
+      ...INITIAL_CONFIG.operators,
+      ...overrides.operators,
+    },
+  };
+}
+
+export const PRACTICE_PRESETS: PracticePreset[] = [
+  {
+    key: 'within-10',
+    label: '10 以内',
+    description: '加减入门',
+    config: createPresetConfig({ count: 40, min: 0, max: 10 }),
+  },
+  {
+    key: 'within-20',
+    label: '20 以内',
+    description: '加减基础',
+    config: createPresetConfig({ count: 50, min: 0, max: 20 }),
+  },
+  {
+    key: 'within-100',
+    label: '100 以内',
+    description: '加减进阶',
+    config: createPresetConfig({ count: 60, min: 0, max: 100 }),
+  },
+  {
+    key: 'fill-within-20',
+    label: '填空练习',
+    description: '20 以内逆向思考',
+    config: createPresetConfig({ count: 50, min: 0, max: 20, showAnswerWithRandomBlankOperand: true }),
+  },
+];
+
+export function cloneGeneratorConfig(config: GeneratorConfig): GeneratorConfig {
+  return {
+    ...config,
+    operators: {
+      ...config.operators,
+    },
+  };
+}
 
 export function getLocalStorageItem(storageKey: string): string | null {
   if (typeof window === 'undefined') {
@@ -178,10 +226,6 @@ export function chunkArray<T>(items: T[], size: number): T[][] {
   }
 
   return rows;
-}
-
-function escapeHtml(input: string): string {
-  return input.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 export function getEnabledOperators(operators: OperatorState): OperatorKey[] {
@@ -449,98 +493,26 @@ export function generateProblems(config: GeneratorConfig): GenerateProblemsResul
   return { questions };
 }
 
-function buildTableRowsHtml(rows: Problem[][], columns: number, withAnswer: boolean): string {
-  return rows
-    .map((row) => {
-      const cells = row.map((question) => {
-        const display = formatProblem(question, withAnswer);
-        const indexPart = `${question.index}.`;
-        const contentPart = display.slice(indexPart.length).trimStart();
+export function generateWorksheets(config: GeneratorConfig, count: number): { worksheets: Worksheet[]; error?: string } {
+  if (!Number.isInteger(count) || count < 1 || count > 20) {
+    return { worksheets: [], error: '生成份数请设置在 1 到 20 之间。' };
+  }
 
-        return `<td><span class="problem-index">${escapeHtml(indexPart)}</span> ${escapeHtml(contentPart)}</td>`;
-      });
-      const missingCells = columns - row.length;
+  const worksheets: Worksheet[] = [];
 
-      for (let index = 0; index < missingCells; index += 1) {
-        cells.push('<td></td>');
-      }
+  for (let index = 0; index < count; index += 1) {
+    const result = generateProblems(config);
+    if (result.error) {
+      return { worksheets: [], error: result.error };
+    }
 
-      return `<tr>${cells.join('')}</tr>`;
-    })
-    .join('');
-}
+    worksheets.push({
+      id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      questions: result.questions,
+    });
+  }
 
-export function buildWorksheetHtml(options: DocumentOptions): string {
-  const safeTitle = escapeHtml(options.title);
-  const rows = chunkArray(options.questions, options.columns);
-  const questionRows = buildTableRowsHtml(rows, options.columns, options.showAnswerWithRandomBlankOperand);
-  const typography = getWorksheetTypography(options.columns);
-
-  return `<!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <title>${safeTitle}</title>
-    <style>
-      @page {
-        size: A4 portrait;
-        margin: 12mm;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        color: #111827;
-        font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif;
-      }
-      h1 {
-        margin: 0 0 6px;
-        text-align: center;
-        font-size: 24px;
-      }
-      .meta {
-        margin: 0 0 14px;
-        text-align: center;
-        color: #4b5563;
-        font-size: 12px;
-      }
-      .worksheet {
-        width: 100%;
-        border-collapse: collapse;
-        table-layout: fixed;
-      }
-      .worksheet td {
-        width: ${100 / options.columns}%;
-        padding: ${typography.paddingY}px ${typography.paddingX}px;
-        border: 1px solid #e5e7eb;
-        font-size: ${typography.fontSize}px;
-        line-height: ${typography.lineHeight};
-        vertical-align: top;
-        white-space: nowrap;
-      }
-      .problem-index {
-        opacity: 0.6;
-        font-size: 0.84em;
-        font-weight: 500;
-      }
-      @media print {
-        .no-print {
-          display: none;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <h1>${safeTitle}</h1>
-    <p class="meta">范围：${escapeHtml(options.rangeText)} ｜ 运算：${escapeHtml(options.operatorText)} ｜ 生成时间：${escapeHtml(options.generatedAt)}</p>
-    <table class="worksheet">
-      <tbody>
-        ${questionRows}
-      </tbody>
-    </table>
-  </body>
-</html>`;
+  return { worksheets };
 }
 
 export function sanitizeFilename(value: string): string {
@@ -565,42 +537,4 @@ export function downloadBlob(blob: Blob, filename: string): void {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function printHtmlWithIframe(html: string): void {
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  iframe.style.opacity = '0';
-  iframe.setAttribute('aria-hidden', 'true');
-  document.body.append(iframe);
-
-  const frameWindow = iframe.contentWindow;
-  const frameDocument = frameWindow?.document;
-
-  if (!frameWindow || !frameDocument) {
-    iframe.remove();
-    throw new Error('iframe-print-unavailable');
-  }
-
-  frameDocument.open();
-  frameDocument.write(html);
-  frameDocument.close();
-
-  frameWindow.addEventListener(
-    'load',
-    () => {
-      window.setTimeout(() => {
-        frameWindow.focus();
-        frameWindow.print();
-
-        window.setTimeout(() => {
-          iframe.remove();
-        }, 2000);
-      }, 120);
-    },
-    { once: true },
-  );
 }

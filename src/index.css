@@ -379,3 +379,10 @@
     display: none;
   }
 }
+
+@media (max-width: 639px) {
+  .worksheet-preview-cell {
+    padding: 5px 2px !important;
+    font-size: 8px !important;
+  }
+}
