@@ -13,12 +13,12 @@
 
 ## 本地开发
 
-- 安装依赖：`pnpm install`
+- 使用 `.node-version` 中的 Node.js 24 和 `package.json` 指定的 pnpm 10.28.2，运行 `pnpm install --frozen-lockfile`。
 - 启动开发：`pnpm dev`
 - 运行出题和分页测试（Node.js 24）：`pnpm test`
 - 构建产物：`pnpm build`
 
 ## 部署
 
-- GitHub Pages：使用 `.github/workflows/deploy-pages.yml`
-- Cloudflare（Wrangler）：已提供 `wrangler.toml`，构建后可直接执行 `npx wrangler deploy`
+- GitHub Pages 工作流会自动设置 `BASE_URL=/oralcalc/`，并将 `dist` 发布到 `gh-pages` 分支。
+- Cloudflare Workers 使用根路径，构建时保持 `BASE_URL` 未设置。构建命令为 `pnpm build`，部署命令为 `npx wrangler deploy`。`wrangler.toml` 指向 `./dist`。
