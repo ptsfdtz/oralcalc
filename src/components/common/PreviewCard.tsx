@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { Problem, Worksheet, WorksheetTypography } from '@/types';
 
-const PREVIEW_QUESTIONS_PER_PAGE = 88;
+import { chunkArray } from '@/utils/oralcalc';
+import { QUESTIONS_PER_PAGE, worksheetPage } from '@/utils/worksheetLayout';
 
 interface PreviewCardProps {
   min: number;
@@ -12,7 +13,6 @@ interface PreviewCardProps {
   operatorSummary: string;
   worksheets: Worksheet[];
   activeWorksheetIndex: number;
-  previewRows: Problem[][];
   previewTypography: WorksheetTypography;
   columns: number;
   formatProblem: (problem: Problem) => ReactNode;
@@ -25,14 +25,15 @@ export function PreviewCard({
   operatorSummary,
   worksheets,
   activeWorksheetIndex,
-  previewRows,
   previewTypography,
   columns,
   formatProblem,
   onActiveWorksheetChange,
 }: PreviewCardProps) {
   const activeWorksheet = worksheets[activeWorksheetIndex];
-  const pageCount = activeWorksheet ? Math.max(1, Math.ceil(activeWorksheet.questions.length / PREVIEW_QUESTIONS_PER_PAGE)) : 0;
+  const [pageIndex, setPageIndex] = useState(0);
+  const pageCount = activeWorksheet ? Math.ceil(activeWorksheet.questions.length / QUESTIONS_PER_PAGE) : 0;
+  const previewRows = chunkArray(worksheetPage(activeWorksheet?.questions ?? [], pageIndex), columns);
 
   return (
     <section className="min-w-0">
@@ -97,7 +98,7 @@ export function PreviewCard({
               </p>
             </div>
             <div className="overflow-x-auto p-4 sm:p-6">
-              <table className="w-full table-fixed border-collapse sm:min-w-140">
+              <table className="w-full table-auto border-collapse">
                 <tbody>
                   {previewRows.map((row, rowIndex) => (
                     <tr key={`row-${rowIndex}`}>
@@ -124,7 +125,35 @@ export function PreviewCard({
             </div>
             <div className="flex items-center justify-between border-t border-slate-200 px-6 py-3 text-[10px] text-slate-400">
               <span>第 {activeWorksheetIndex + 1} 份</span>
-              <span>{pageCount > 1 ? `PDF 共 ${pageCount} 页，当前预览第 1 页` : 'PDF 共 1 页'}</span>
+              {pageCount > 1 ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="上一页"
+                    disabled={pageIndex === 0}
+                    onClick={() => setPageIndex(pageIndex - 1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <span aria-live="polite">
+                    第 {pageIndex + 1} / {pageCount} 页
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="下一页"
+                    disabled={pageIndex >= pageCount - 1}
+                    onClick={() => setPageIndex(pageIndex + 1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              ) : (
+                <span>PDF 共 1 页</span>
+              )}
             </div>
           </div>
         </div>

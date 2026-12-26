@@ -4,31 +4,27 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 
 import type { PdfFilePayload, SavedPdfBatch, WorksheetPdfOptions } from '@/types';
 import { downloadBlob, formatProblem, formatTimestampForFilename, sanitizeFilename } from '@/utils/oralcalc';
+import { A4_WIDTH, A4_HEIGHT, PAGE_MARGIN, HEADER_HEIGHT, COLUMN_COUNT, TABLE_HEIGHT, QUESTIONS_PER_PAGE, worksheetPage } from './worksheetLayout';
 
-const A4_WIDTH = 595.28;
-const A4_HEIGHT = 841.89;
-const PAGE_MARGIN = 34;
-const HEADER_HEIGHT = 92;
-const FOOTER_HEIGHT = 20;
-const COLUMN_COUNT = 4;
-const MIN_ROW_HEIGHT = 28;
 const MAX_ROW_HEIGHT = 46;
-const TABLE_HEIGHT = A4_HEIGHT - PAGE_MARGIN * 2 - HEADER_HEIGHT - FOOTER_HEIGHT;
-const ROWS_PER_PAGE = Math.floor(TABLE_HEIGHT / MIN_ROW_HEIGHT);
-const QUESTIONS_PER_PAGE = ROWS_PER_PAGE * COLUMN_COUNT;
 const FONT_URL = `${import.meta.env.BASE_URL}fonts/NotoSansSC-Oralcalc.ttf`;
 
 let fontBytesPromise: Promise<ArrayBuffer> | null = null;
 
 function loadWorksheetFont(): Promise<ArrayBuffer> {
   if (!fontBytesPromise) {
-    fontBytesPromise = fetch(FONT_URL).then((response) => {
-      if (!response.ok) {
-        throw new Error(`font-load-failed-${response.status}`);
-      }
+    fontBytesPromise = fetch(FONT_URL)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`font-load-failed-${response.status}`);
+        }
 
-      return response.arrayBuffer();
-    });
+        return response.arrayBuffer();
+      })
+      .catch((error) => {
+        fontBytesPromise = null;
+        throw error;
+      });
   }
 
   return fontBytesPromise;
@@ -46,13 +42,8 @@ function drawCenteredText(page: PDFPage, text: string, y: number, size: number, 
 }
 
 function fitTextSize(text: string, font: PDFFont, preferredSize: number, maxWidth: number): number {
-  let size = preferredSize;
-
-  while (size > 7.5 && font.widthOfTextAtSize(text, size) > maxWidth) {
-    size -= 0.25;
-  }
-
-  return size;
+  const width = font.widthOfTextAtSize(text, preferredSize);
+  return width > maxWidth ? preferredSize * (maxWidth / width) : preferredSize;
 }
 
 function drawWorksheetHeader(page: PDFPage, options: WorksheetPdfOptions, font: PDFFont): void {
@@ -87,7 +78,7 @@ export async function buildWorksheetPdf(options: WorksheetPdfOptions): Promise<U
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
     const page = document.addPage([A4_WIDTH, A4_HEIGHT]);
     drawWorksheetHeader(page, options, font);
-    const pageQuestions = options.questions.slice(pageIndex * QUESTIONS_PER_PAGE, (pageIndex + 1) * QUESTIONS_PER_PAGE);
+    const pageQuestions = worksheetPage(options.questions, pageIndex);
     const pageRows = Math.ceil(pageQuestions.length / COLUMN_COUNT);
     const rowHeight = Math.min(MAX_ROW_HEIGHT, TABLE_HEIGHT / Math.max(pageRows, 1));
     const preferredFontSize = rowHeight >= 38 ? 12 : 10.5;

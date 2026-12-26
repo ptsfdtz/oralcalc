@@ -258,6 +258,10 @@ export function formatProblem(problem: Problem, withAnswer = false): string {
 
   let expression = problem.blankOperandIndex === 0 ? '____' : formatOperand(problem.operands[0] ?? 0);
   for (let index = 1; index < problem.operands.length; index += 1) {
+    // The generator evaluates from left to right. Preserve that order on paper.
+    if (index === 2 && ['add', 'sub'].includes(problem.operators[0]) && ['mul', 'div'].includes(problem.operators[1])) {
+      expression = `(${expression})`;
+    }
     const symbol = symbols[index - 1] ?? '?';
     const operandText = problem.blankOperandIndex === index ? '____' : formatOperand(problem.operands[index]);
     expression += ` ${symbol} ${operandText}`;
@@ -332,7 +336,7 @@ function applyOperator(left: number, right: number, operator: OperatorKey, divis
     return Number.isInteger(quotient) ? quotient : null;
   }
 
-  return Number(quotient.toFixed(2));
+  return quotient;
 }
 
 function pickNextOperand(currentValue: number, operator: OperatorKey, config: GeneratorConfig): number | null {
@@ -356,26 +360,8 @@ function pickNextOperand(currentValue: number, operator: OperatorKey, config: Ge
   }
 
   if (operator === 'mul') {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      const candidate = randomInt(config.min, config.max);
-      const product = currentValue * candidate;
-
-      if (!Number.isFinite(product)) {
-        continue;
-      }
-
-      if (product > config.max) {
-        continue;
-      }
-
-      if (!config.allowNegativeSubtraction && product < 0) {
-        continue;
-      }
-
-      return candidate;
-    }
-
-    return null;
+    const maxOperand = currentValue > 0 ? Math.min(config.max, Math.floor(config.max / currentValue)) : config.max;
+    return maxOperand < config.min ? null : randomInt(config.min, maxOperand);
   }
 
   const minDivisor = Math.max(config.min, 1);
@@ -391,11 +377,17 @@ function pickNextOperand(currentValue: number, operator: OperatorKey, config: Ge
     return null;
   }
 
+  if (currentValue === 0) return randomInt(minDivisor, config.max);
+
+  // Collect factor pairs instead of walking the whole configured range.
+  const value = Math.abs(currentValue);
   const candidates: number[] = [];
-  for (let divisor = minDivisor; divisor <= config.max; divisor += 1) {
-    if (currentValue % divisor === 0) {
-      candidates.push(divisor);
-    }
+  const limit = Math.min(Math.floor(Math.sqrt(value)), 4096);
+  for (let factor = 1; factor <= limit; factor++) {
+    if (value % factor !== 0) continue;
+    const other = value / factor;
+    if (factor >= minDivisor && factor <= config.max) candidates.push(factor);
+    if (other !== factor && other >= minDivisor && other <= config.max) candidates.push(other);
   }
 
   if (candidates.length === 0) {
@@ -409,6 +401,7 @@ function buildProblemSeed(operandCount: FixedOperandCount, enabledOperators: Ope
   const operators = pickOperatorSequence(enabledOperators, operandCount - 1);
   const operands: number[] = [randomInt(config.min, config.max)];
   let currentValue = operands[0];
+  const blankPositions = [0];
 
   for (const operator of operators) {
     const nextOperand = pickNextOperand(currentValue, operator, config);
@@ -426,25 +419,43 @@ function buildProblemSeed(operandCount: FixedOperandCount, enabledOperators: Ope
       return null;
     }
 
+    if (Math.abs(nextValue) > Number.MAX_SAFE_INTEGER) return null;
+
+    // A zero multiplier erases the left side. With a zero left side, changing
+    // the multiplier or divisor cannot change the result either.
+    if (operator === 'mul' && nextOperand === 0) blankPositions.length = 0;
+    if (currentValue !== 0 || (operator !== 'mul' && operator !== 'div')) {
+      blankPositions.push(operands.length);
+    }
+
     currentValue = nextValue;
     operands.push(nextOperand);
   }
 
-  const answer = Number.isInteger(currentValue) ? currentValue : Number(currentValue.toFixed(2));
+  const answer = Number(currentValue.toFixed(2));
+
+  // An inverse problem needs an exact right side, not a rounded approximation.
+  if (
+    config.showAnswerWithRandomBlankOperand &&
+    (blankPositions.length === 0 || Math.abs(answer - currentValue) > Number.EPSILON * Math.abs(currentValue) * 2)
+  ) {
+    return null;
+  }
 
   return {
     operands,
     operators,
     answer,
+    blankOperandIndex: config.showAnswerWithRandomBlankOperand ? blankPositions[randomInt(0, blankPositions.length - 1)] : null,
   };
 }
 
 export function generateProblems(config: GeneratorConfig): GenerateProblemsResult {
-  if (config.count < 1 || config.count > 300) {
+  if (!Number.isInteger(config.count) || config.count < 1 || config.count > 300) {
     return { questions: [], error: '题目数量请设置在 1 到 300 之间。' };
   }
 
-  if (config.min < 0 || config.max < 0) {
+  if (!Number.isSafeInteger(config.min) || !Number.isSafeInteger(config.max) || config.min < 0 || config.max < 0) {
     return { questions: [], error: '运算范围请使用 0 或正整数。' };
   }
 
@@ -486,7 +497,6 @@ export function generateProblems(config: GeneratorConfig): GenerateProblemsResul
     questions.push({
       index,
       ...seed,
-      blankOperandIndex: config.showAnswerWithRandomBlankOperand ? randomInt(0, seed.operands.length - 1) : null,
     });
   }
 

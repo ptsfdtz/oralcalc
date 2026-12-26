@@ -70,11 +70,7 @@ export interface PracticePreset {
   config: GeneratorConfig;
 }
 
-export interface ProblemSeed {
-  operands: number[];
-  operators: OperatorKey[];
-  answer: number;
-}
+export type ProblemSeed = Omit<Problem, 'index'>;
 
 export interface DocumentOptions {
   title: string;

@@ -4,7 +4,6 @@ import { Toaster, toast } from 'sonner';
 import { AppHeader, GeneratorConfigCard, PreviewCard } from '@/components';
 import type { ColorScheme, ColorTheme, GeneratorConfig, OperatorKey, PracticePresetKey, Problem, Worksheet, WorksheetPdfOptions } from '@/types';
 import {
-  chunkArray,
   cloneGeneratorConfig,
   COLOR_SCHEME_STORAGE_KEY,
   COLOR_THEME_OPTIONS,
@@ -23,8 +22,8 @@ import {
   setLocalStorageItem,
 } from '@/utils';
 
-const WORKSHEET_COLUMNS = 4;
-const PREVIEW_QUESTIONS_PER_PAGE = 88;
+import { COLUMN_COUNT as WORKSHEET_COLUMNS } from '@/utils/worksheetLayout';
+
 const DEFAULT_BATCH_COUNT = 3;
 
 function formatProblemContent(problem: Problem, withAnswer: boolean) {
@@ -57,9 +56,10 @@ function createInitialWorksheets(config: GeneratorConfig): Worksheet[] {
 
 export function App() {
   const [config, setConfig] = React.useState<GeneratorConfig>(() => loadConfigFromStorage());
-  const [activePresetKey, setActivePresetKey] = React.useState<PracticePresetKey>(() => findPresetKey(loadConfigFromStorage()));
+  const [generatedConfig, setGeneratedConfig] = React.useState(config);
+  const [activePresetKey, setActivePresetKey] = React.useState<PracticePresetKey>(() => findPresetKey(config));
   const [batchCount, setBatchCount] = React.useState(DEFAULT_BATCH_COUNT);
-  const [worksheets, setWorksheets] = React.useState<Worksheet[]>(() => createInitialWorksheets(loadConfigFromStorage()));
+  const [worksheets, setWorksheets] = React.useState<Worksheet[]>(() => createInitialWorksheets(config));
   const [activeWorksheetIndex, setActiveWorksheetIndex] = React.useState(0);
   const [error, setError] = React.useState('');
   const [isDirty, setIsDirty] = React.useState(false);
@@ -105,6 +105,7 @@ export function App() {
         return false;
       }
 
+      setGeneratedConfig(nextConfig);
       setWorksheets(result.worksheets);
       setActiveWorksheetIndex(0);
       setError('');
@@ -159,7 +160,7 @@ export function App() {
     }
   };
 
-  const enabledOperatorKeys = React.useMemo(() => getEnabledOperators(config.operators), [config.operators]);
+  const enabledOperatorKeys = React.useMemo(() => getEnabledOperators(generatedConfig.operators), [generatedConfig.operators]);
   const operatorSummary = React.useMemo(
     () =>
       enabledOperatorKeys
@@ -172,10 +173,6 @@ export function App() {
   );
 
   const activeWorksheet = worksheets[activeWorksheetIndex];
-  const previewRows = React.useMemo(
-    () => chunkArray(activeWorksheet?.questions.slice(0, PREVIEW_QUESTIONS_PER_PAGE) ?? [], WORKSHEET_COLUMNS),
-    [activeWorksheet],
-  );
   const previewTypography = React.useMemo(() => getWorksheetTypography(WORKSHEET_COLUMNS), []);
 
   const buildPdfOptions = (): WorksheetPdfOptions[] => {
@@ -184,8 +181,8 @@ export function App() {
       title: '小学口算练习',
       questions: worksheet.questions,
       columns: WORKSHEET_COLUMNS,
-      showAnswerWithRandomBlankOperand: config.showAnswerWithRandomBlankOperand,
-      rangeText: `${config.min} ~ ${config.max}`,
+      showAnswerWithRandomBlankOperand: generatedConfig.showAnswerWithRandomBlankOperand,
+      rangeText: `${generatedConfig.min} ~ ${generatedConfig.max}`,
       operatorText: operatorSummary,
       generatedAt,
       worksheetNumber: index + 1,
@@ -275,17 +272,17 @@ export function App() {
           />
 
           <PreviewCard
-            min={config.min}
-            max={config.max}
+            key={activeWorksheet?.id}
+            min={generatedConfig.min}
+            max={generatedConfig.max}
             operatorSummary={operatorSummary}
             worksheets={worksheets}
             activeWorksheetIndex={activeWorksheetIndex}
-            previewRows={previewRows}
             previewTypography={previewTypography}
             columns={WORKSHEET_COLUMNS}
             onActiveWorksheetChange={setActiveWorksheetIndex}
             formatProblem={(problem) => {
-              const parts = formatProblemContent(problem, config.showAnswerWithRandomBlankOperand);
+              const parts = formatProblemContent(problem, generatedConfig.showAnswerWithRandomBlankOperand);
               return (
                 <>
                   <span className="mr-1 text-[0.84em] font-medium text-slate-400">{parts.indexPart}</span>
